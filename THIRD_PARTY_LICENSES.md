@@ -15,6 +15,10 @@ SHA-256 (or, for source code, a pinned git commit id). The sums are in `src/data
 | `moonshine-base`, `moonshine-tiny` | Moonshine English models, int8 ONNX (`k2-fsa/sherpa-onnx`) | MIT | © Useful Sensors, https://github.com/usefulsensors/moonshine (only these English MIT-licensed models are used; other Moonshine releases may carry different terms). |
 | `tiny.en`, `base.en`, `small.en`, `medium.en` | OpenAI Whisper, CTranslate2 conversions (`Systran/faster-whisper-*`) | MIT | © OpenAI; conversion by Systran. |
 | `distil-small.en`, `distil-large-v3` | Distil-Whisper, CTranslate2 conversions (`Systran/faster-distil-whisper-*`) | MIT | © Hugging Face, https://github.com/huggingface/distil-whisper |
+| `cohere-transcribe-2-nano` | Cohere Transcribe 2 Nano, Q8_0 GGUF (`handy-computer/cohere-transcribe-2.0-nano-gguf`, commit `e964315c`) | Apache-2.0 | © Cohere, https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano. GGUF is for transcribe.cpp. |
+| `cohere-transcribe-2` | Cohere Transcribe 2, Q5_K_M GGUF (`handy-computer/cohere-transcribe-2.0-gguf`, commit `c5ee570b`) | Apache-2.0 | © Cohere, https://huggingface.co/CohereLabs/cohere-transcribe-2.0. Q5_K_M is the tested file (1,660,023,168 bytes); the same repo also publishes Q8_0 and F16. |
+| `parakeet-ultra` | Moondream Parakeet Ultra, Q8_0 GGUF (`handy-computer/parakeet-ultra-gguf`, commit `a1539be1`) | **CC-BY-4.0** | Credit required: Parakeet Ultra © Moondream, a post-trained Parakeet-TDT 0.6B v3 © NVIDIA, CC BY 4.0. https://huggingface.co/moondream/parakeet-ultra. The NeMo safetensors are not what this app downloads. |
+| `granite-speech-5-turboctc` | IBM Granite Speech 5.0 470M TurboCTC, Q8_0 GGUF (`handy-computer/granite-speech-5.0-470m-turboctc-gguf`, commit `0cf5be9f`) | Apache-2.0 | © IBM, https://huggingface.co/ibm-granite/granite-speech-5.0-470m-turboctc. The non-commercial `-nc` sibling is not used. |
 
 If you redistribute a build that **includes** a Parakeet model, or show the model's output in a product, keep the CC-BY-4.0
 credit above. Using the tool for your own dictation needs nothing.
@@ -24,6 +28,7 @@ credit above. Using the tool for your own dictation needs nothing.
 | Component | How it is obtained | License |
 |---|---|---|
 | whisper.cpp / ggml / parakeet.cpp (`ggml-org/whisper.cpp`, commit `5922450fbce1ed9d1648babd0d5ac4520055b436`) | cloned by commit id and compiled locally with Vulkan (GPU engine only) | MIT |
+| transcribe.cpp (`handy-computer/transcribe.cpp`, commit `fcdf11ce393741db1bf7a84c9d3b6d74c6684866`) | cloned by commit id and compiled locally when you install **Transcribe engine**. Vulkan if `glslc` and Vulkan headers are present, otherwise CPU. Runs in its own process. | MIT |
 | sherpa-onnx (CPU engine) | `pip` into a private venv | Apache-2.0 |
 | NumPy | `pip` into the venv | BSD-3-Clause |
 | faster-whisper, CTranslate2 (only if you pick a `ct2` Whisper model) | `pip` into the venv, on demand | MIT |

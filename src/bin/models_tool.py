@@ -86,6 +86,7 @@ def setup_needed(mid):
     """None, or what is still missing for an otherwise complete model: 'engine' (Vulkan backend not built) or 'package' (faster-whisper)."""
     r = REG[mid]
     if r.get('needs') == 'vulkan' and not os.path.exists(N + '/gpu/libasrshim.so'): return 'engine'
+    if r.get('needs') == 'transcribe' and not os.path.exists(N + '/gpu/libtranscribeshim.so'): return 'transcribe'
     if r.get('needs') == 'faster-whisper' and importlib.util.find_spec('faster_whisper') is None: return 'package'
     return None
 def model_state(mid):
@@ -415,6 +416,22 @@ def glob_any(pat):
     import glob
     return bool(glob.glob(pat))
 def engine_built(): return os.path.exists(N + '/gpu/libasrshim.so')
+def transcribe_built(): return os.path.exists(N + '/gpu/libtranscribeshim.so')
+def transcribe_vulkan_built():
+    try: return json.load(open(N + '/gpu/transcribe/build.json')).get('vulkan') is True
+    except Exception: return False
+def transcribe_vulkan_possible():
+    """True when this machine can compile the Vulkan backend (glslc + headers). CPU-only builds stay valid."""
+    if not shutil.which('glslc'): return False
+    if os.path.exists('/usr/include/vulkan/vulkan.h'): return True
+    if not shutil.which('pkg-config'): return False
+    try: return subprocess.run(['pkg-config', '--exists', 'vulkan'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10).returncode == 0
+    except Exception: return False
+def transcribe_tools_missing():
+    missing = [t for t in ('git', 'cmake') if not shutil.which(t)]
+    if not shutil.which('g++') and not shutil.which('c++'): missing.append('g++')
+    if not shutil.which('make') and not shutil.which('ninja'): missing.append('make')
+    return missing
 def ydotool_ok():
     if shutil.which('ydotoold'):
         try: r = subprocess.run(['ydotoold', '--help'], capture_output=True, text=True, timeout=5); return '--socket-path' in (r.stdout + r.stderr)
@@ -517,6 +534,15 @@ def deps_components(d):
     if d['gpu'] is not False and not d['engine_built']:
         rows.append({'id': 'engine', 'name': 'Graphics-card engine', 'kind': 'engine', 'installed': False, 'can_install': not d['missing_gpu'],
                      'description': 'Optional faster recognition using Vulkan.', 'note': 'Install the listed build packages first. No models or packages are installed by this build.'})
+    # transcribe.cpp is a second engine (Cohere, Parakeet Ultra, Granite). It is not part of Install all,
+    # and a failure here must not affect the whisper.cpp / parakeet.cpp engine above.
+    if not transcribe_built() or (transcribe_vulkan_possible() and not transcribe_vulkan_built()):
+        missing_tools = transcribe_tools_missing()
+        upgrade = transcribe_built() and not transcribe_vulkan_built()
+        rows.append({'id': 'engine-transcribe', 'name': 'Transcribe engine' + (' (enable Vulkan)' if upgrade else ''),
+                     'kind': 'engine', 'installed': False, 'can_install': not missing_tools,
+                     'description': 'Optional transcribe.cpp engine for Cohere Transcribe 2, Parakeet Ultra and Granite Speech. Uses Vulkan when the graphics-card build packages are installed, and the processor either way.',
+                     'note': 'Separate from the Parakeet/Whisper graphics-card engine, and not included in Install all.' + ((' Install first: ' + ', '.join(missing_tools)) if missing_tools else '')})
     return rows
 
 def deps_install(component=None):
@@ -648,6 +674,32 @@ def _deps_install_one(component):
                 print(out[-1500:], file=sys.stderr)
                 raise Fail('Could not build the graphics-card engine. See ~/.cache/gnome-voice-typing/build/ for the build log.')
             st('done', 'Graphics-card engine built.'); return 0
+        if component == 'engine-transcribe':
+            missing_tools = transcribe_tools_missing()
+            if missing_tools: raise Fail('Install the build tools first: ' + ', '.join(missing_tools))
+            if transcribe_built() and transcribe_vulkan_built():
+                st('done', 'The Transcribe engine is already built.'); return 0
+            if transcribe_built() and not transcribe_vulkan_possible():
+                st('done', 'The Transcribe engine is already built for the processor.'); return 0
+            st('building', 'Building the Transcribe engine…')
+            p = subprocess.Popen(['bash', N + '/scripts/build-transcribe.sh', N], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, start_new_session=True)
+            try:
+                out = ''
+                for line in p.stdout:
+                    devlog.event('setup', 'TRANSCRIBE BUILD', output=line.rstrip())
+                    out = (out + line)[-3000:]
+                    match = re.search(r'GVT_PROGRESS:(\d+):(.*)', line)
+                    if match: st('building', match[2].strip(), pct=int(match[1]))
+                p.wait()
+            except BaseException:
+                try: os.killpg(p.pid, signal.SIGTERM)
+                except OSError: pass
+                raise
+            if p.returncode or not transcribe_built():
+                print(out[-1500:], file=sys.stderr)
+                raise Fail('Could not build the Transcribe engine. See ~/.cache/gnome-voice-typing/build/transcribe-build.log.')
+            how = 'Vulkan and the processor' if transcribe_vulkan_built() else 'the processor (install the graphics-card build packages and build again for Vulkan)'
+            st('done', 'Transcribe engine built for %s.' % how); return 0
         raise Fail('Unknown setup component. Reopen Settings and choose a listed item.')
     except Cancelled:
         st('failed', 'Cancelled.'); return 1
@@ -723,11 +775,11 @@ def main(a):
     if unknown: print('unknown model id(s): %s\nknown: %s' % (', '.join(unknown), ', '.join(REG)), file=sys.stderr); return 2
     dry = '--dry-run' in opts; force = '--force' in opts
     if cmd == 'list':
-        for e in status_all(): print('%-20s %-11s %-9s %-10s %s' % (e['id'], e['state'], human(e['size']), e['license'], e.get('name', '')))
+        for e in status_all(): print('%-28s %-11s %-9s %-12s %s' % (e['id'], e['state'], human(e['size']), e['license'], e.get('name', '')))
     elif cmd == 'status':
         if '--json' in opts: print(json.dumps({'models': status_all(), 'free': shutil.disk_usage(MODELS if os.path.isdir(MODELS) else N).free}))
         else:
-            for e in status_all(): print('%-20s %-11s %s' % (e['id'], e['state'], e.get('msg', '')))
+            for e in status_all(): print('%-28s %-11s %s' % (e['id'], e['state'], e.get('msg', '')))
     elif cmd == 'install':
         if not rest: print('usage: voice-typing-models install ID [ID...]', file=sys.stderr); return 2
         os.makedirs(MODELS, exist_ok=True)

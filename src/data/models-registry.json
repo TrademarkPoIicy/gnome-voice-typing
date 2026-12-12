@@ -16,6 +16,66 @@
     }
    ]
   },
+  "cohere-transcribe-2-nano": {
+   "engine": "transcribe.cpp",
+   "license": "Apache-2.0",
+   "attribution": "Cohere Transcribe 2 Nano \u00a9 Cohere, Apache-2.0 (https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano). Q8_0 GGUF for transcribe.cpp: handy-computer/cohere-transcribe-2.0-nano-gguf.",
+   "upstream": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+   "needs": "transcribe",
+   "files": [
+    {
+     "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf",
+     "sha256": "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+     "size": 527797280,
+     "dest": "gguf/cohere-transcribe-2.0-nano-Q8_0.gguf"
+    }
+   ]
+  },
+  "cohere-transcribe-2": {
+   "engine": "transcribe.cpp",
+   "license": "Apache-2.0",
+   "attribution": "Cohere Transcribe 2 \u00a9 Cohere, Apache-2.0 (https://huggingface.co/CohereLabs/cohere-transcribe-2.0). Q5_K_M GGUF for transcribe.cpp: handy-computer/cohere-transcribe-2.0-gguf.",
+   "upstream": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0",
+   "needs": "transcribe",
+   "files": [
+    {
+     "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q5_K_M.gguf",
+     "sha256": "dc4636fdfaee6f073eedc9f596277571b0d8ae978d5cb350aea1b68f9b1d6c72",
+     "size": 1660023168,
+     "dest": "gguf/cohere-transcribe-2.0-Q5_K_M.gguf"
+    }
+   ]
+  },
+  "parakeet-ultra": {
+   "engine": "transcribe.cpp",
+   "license": "CC-BY-4.0",
+   "attribution": "Parakeet Ultra \u00a9 Moondream, CC BY 4.0, a post-trained Parakeet-TDT 0.6B v3 (\u00a9 NVIDIA, CC BY 4.0, https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3). Weights: https://huggingface.co/moondream/parakeet-ultra. Q8_0 GGUF for transcribe.cpp: handy-computer/parakeet-ultra-gguf. The NeMo safetensors are not loaded by parakeet.cpp.",
+   "upstream": "https://huggingface.co/moondream/parakeet-ultra",
+   "needs": "transcribe",
+   "files": [
+    {
+     "url": "https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/a1539be1b849ea7463b88343e5277b373d0c4ea9/parakeet-ultra-Q8_0.gguf",
+     "sha256": "007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59",
+     "size": 740363168,
+     "dest": "gguf/parakeet-ultra-Q8_0.gguf"
+    }
+   ]
+  },
+  "granite-speech-5-turboctc": {
+   "engine": "transcribe.cpp",
+   "license": "Apache-2.0",
+   "attribution": "Granite Speech 5.0 470M TurboCTC \u00a9 IBM, Apache-2.0 (https://huggingface.co/ibm-granite/granite-speech-5.0-470m-turboctc). Q8_0 GGUF for transcribe.cpp: handy-computer/granite-speech-5.0-470m-turboctc-gguf.",
+   "upstream": "https://huggingface.co/ibm-granite/granite-speech-5.0-470m-turboctc",
+   "needs": "transcribe",
+   "files": [
+    {
+     "url": "https://huggingface.co/handy-computer/granite-speech-5.0-470m-turboctc-gguf/resolve/0cf5be9f4bcd479989e6a24d142094d34d552daa/granite-speech-5.0-470m-turboctc-Q8_0.gguf",
+     "sha256": "0408fe0b33be19af5be423d8ba6b43768608b6f065e1ac97b78c84b55c140738",
+     "size": 505606496,
+     "dest": "gguf/granite-speech-5.0-470m-turboctc-Q8_0.gguf"
+    }
+   ]
+  },
   "small.en-gpu": {
    "engine": "ggml-vulkan",
    "license": "MIT",

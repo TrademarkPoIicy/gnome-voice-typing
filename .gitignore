@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 *.bak*
 dist/
+src/gpu/libtranscribeshim.so
+src/gpu/transcribe/

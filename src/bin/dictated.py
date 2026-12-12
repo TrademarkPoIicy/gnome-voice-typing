@@ -35,13 +35,24 @@ def persist_cfg(**kw):
 # ---------------- GPU (Vulkan) backend: gpu/backend.py (whisper.cpp / parakeet.cpp on the Radeon, model stays resident in VRAM) ----------------
 VKMAP = {'parakeet-gpu': 'parakeet', 'small.en-gpu': 'small.en', 'medium.en-q5-gpu': 'medium.en-q5_0', 'large-v3-turbo-gpu': 'large-v3-turbo'}
 VKFILES = {'parakeet-gpu': 'ggml-parakeet-tdt-0.6b-v3-f16.bin', 'small.en-gpu': 'ggml-small.en.bin', 'medium.en-q5-gpu': 'ggml-medium.en-q5_0.bin', 'large-v3-turbo-gpu': 'ggml-large-v3-turbo-q5_0.bin'}
+try: REG = json.load(open(N + '/data/models-registry.json'))['models']
+except Exception: REG = {}
 FALLBACK = ('sherpa', 'moonshine-base')          # used automatically if Vulkan/GPU model fails to load
-# device choice (config 'device': 'gpu' | 'cpu'); a model's device is derived from its backend ('vk' = graphics card)
+# device choice (config 'device': 'gpu' | 'cpu'); a model's device is derived from its backend ('vk' = graphics card).
+# transcribe.cpp models list both devices: the same GGUF runs on Vulkan or the processor, and the saved choice is kept.
 EQUIV = {'parakeet-gpu': 'parakeet', 'small.en-gpu': 'small.en', 'medium.en-q5-gpu': 'medium.en', 'large-v3-turbo-gpu': 'distil-large-v3'}
 EQUIV.update({v: k for k, v in list(EQUIV.items())})            # equivalent model on the other device
 DEFAULTS = {'gpu': 'parakeet-gpu', 'cpu': 'parakeet'}           # CPU default: Parakeet (0.0% WER on dictation-length clips, ~0.26 s) beats Moonshine base (6.7%, ~0.16 s)
 DEVNAME = {'gpu': 'Graphics card', 'cpu': 'Processor'}
-def dev_of(e): return 'gpu' if e and e.get('backend') == 'vk' else 'cpu'
+def model_devices(e):
+    if not e: return []
+    if e.get('devices'): return list(e['devices'])
+    return ['gpu'] if e.get('backend') == 'vk' else ['cpu']
+def dev_of(e):
+    devs = model_devices(e)
+    if e and e.get('devices') and CFG.get('device') in devs: return CFG.get('device')
+    return devs[0] if devs else 'cpu'
+def model_path(mid): return N + '/models/' + REG[mid]['files'][0]['dest']
 ASR_LOCK = threading.Lock()                      # ONE lock around every transcribe/load/close (Vulkan contexts are not thread-safe)
 
 class VkAsr:
@@ -52,11 +63,38 @@ class VkAsr:
     def close(self):
         if self.m is not None: self.m.close(); self.m = None             # callers hold ASR_LOCK
 
+class TcAsr:
+    """transcribe.cpp in a helper process (its ggml must not share this process with whisper.cpp)."""
+    fell_back = False
+    def __init__(self, mid, device):
+        sys.path.insert(0, N + '/gpu'); import transcribe_backend
+        self.name = 'transcribe-%s-%s' % (device, mid); self.mid = mid; self.device = device
+        self.m = transcribe_backend.load(model_path(mid), device)
+    def transcribe(self, audio): return self.m.transcribe(audio)       # callers hold ASR_LOCK
+    def close(self):
+        if self.m is not None: self.m.close(); self.m = None
+
 def cat_entry(mid): return next((e for e in CATALOG if e['id'] == mid), None)
 def load_model(ent, strict=False):
     """-> (asr object, effective model id). strict: raise on failure (used by live switching, which then keeps the old model).
     Non-strict fallback works both ways: GPU model fails -> CPU default; CPU model fails -> GPU default. (Saved choice is never rewritten.)"""
     import asr
+    if ent['backend'] == 'tc':
+        dev = dev_of(ent)
+        try:
+            return TcAsr(ent['id'], dev), ent['id']
+        except Exception as e:
+            if strict: raise
+            if dev == 'gpu' and 'cpu' in model_devices(ent):
+                try:
+                    m = TcAsr(ent['id'], 'cpu'); m.fell_back = True
+                    log('TRANSCRIBE VULKAN FAILED (%r) -> CPU for %s' % (e, ent['id']))
+                    return m, ent['id']
+                except Exception as e2: log('transcribe.cpp CPU failed too', repr(e2))
+            log('TRANSCRIBE BACKEND FAILED (%r) -> falling back' % (e,))
+            ent = cat_entry(DEFAULTS['cpu'])
+            if not (ent and installed(ent)): ent = cat_entry(FALLBACK[1])
+            if ent is None: raise RuntimeError('no fallback speech model')
     if ent['backend'] == 'vk':
         try:
             with ASR_LOCK:
@@ -94,6 +132,10 @@ def pick_installed():
 def installed(e):
     if e['backend'] == 'vk':
         return e['id'] in VKMAP and os.path.exists(N + '/models/ggml/' + VKFILES[e['id']]) and os.path.exists(N + '/gpu/libasrshim.so')
+    if e['backend'] == 'tc':
+        try: path = model_path(e['id'])
+        except Exception: return False
+        return os.path.exists(path) and os.path.exists(N + '/gpu/libtranscribeshim.so')
     if e['backend'] == 'sherpa':
         import asr
         return os.path.exists(N + '/models/sherpa/' + asr.Sherpa.DIRS[e['id']] + '/tokens.txt')
@@ -357,10 +399,18 @@ class Daemon:
         if 'noise_suppression' in msg: ch['noise_suppression'] = bool(msg['noise_suppression'])
         if 'streaming' in msg: ch['streaming'] = msg['streaming'] if msg['streaming'] in (True, False, 'auto') else 'auto'
         mid = msg.get('model'); dev = msg.get('device')
-        if dev in ('gpu', 'cpu') and not mid and dev_of(cat_entry(self.cur_id)) != dev:   # device only: equivalent model if there is one, else the device default
+        same_dev_reload = False
+        cur = cat_entry(self.cur_id)
+        if dev in ('gpu', 'cpu') and not mid and dev_of(cur) != dev and cur and cur.get('devices') and dev in model_devices(cur) and installed(cur):
+            ch['device'] = dev; same_dev_reload = True; mid = self.cur_id   # one GGUF, Vulkan or processor
+        elif dev in ('gpu', 'cpu') and not mid and dev_of(cur) != dev:   # device only: equivalent model if there is one, else the device default
             eq = cat_entry(EQUIV.get(self.cur_id))
             mid = eq['id'] if (eq and dev_of(eq) == dev and installed(eq)) else DEFAULTS[dev]
-        if dev in ('gpu', 'cpu') and (not mid or mid == self.cur_id) and dev_of(cat_entry(self.cur_id)) == dev: ch['device'] = dev
+        if dev in ('gpu', 'cpu') and (not mid or mid == self.cur_id) and dev_of(cur) == dev: ch['device'] = dev
+        target = cat_entry(mid) if mid else cur
+        if dev in ('gpu', 'cpu') and target and target.get('devices') and dev in model_devices(target):
+            ch['device'] = dev
+            if mid == self.cur_id and dev != dev_of(cur): same_dev_reload = True
         mic_changed = 'mic' in ch and ch['mic'] != CFG.get('mic', '')
         audio_changed = mic_changed or ('noise_suppression' in ch and ch['noise_suppression'] != CFG.get('noise_suppression', True))
         if mic_changed: ch.update(noise_floor=0.0, noise_floor_raw=0.0)
@@ -380,7 +430,7 @@ class Daemon:
                     session = self.sess or Session()
                     self.pause(); self.start(session)
                 else: self.meter()
-        if mid and mid != self.cur_id:
+        if mid and (mid != self.cur_id or same_dev_reload):
             if self.switch['status'] == 'loading': return
             ent = next((e for e in CATALOG if e['id'] == mid), None)
             if not ent: self.switch = {'status': 'error', 'target': mid, 'msg': 'Unknown model'}
@@ -393,6 +443,7 @@ class Daemon:
     def swap(self, ent):
         import asr
         log('model switch: loading %s in background (current %s keeps working)' % (ent['id'], self.cur_id))
+        new = None
         try:
             t = time.time(); new, _ = load_model(ent, strict=True)
             with ASR_LOCK:
@@ -407,6 +458,9 @@ class Daemon:
             log('model switch done: %s in %.1fs' % (ent['id'], time.time() - t))
             threading.Timer(2.3, self._clear_switched).start()
         except Exception as e:
+            if new is not None and new is not self.asr and hasattr(new, 'close'):
+                try: new.close()
+                except Exception: pass
             log('model switch FAILED, keeping %s: %r' % (self.cur_id, e))
             EXTRA['loading'] = ''
             cur = cat_entry(self.cur_id)
@@ -430,6 +484,9 @@ class Daemon:
             if ent['id'] != CFG.get('model'): persist_cfg(backend=ent['backend'], model=ent['id'], device=dev_of(ent))
             t = time.time()
             a, eff = load_model(ent)                       # falls back across devices by itself (GPU->CPU or CPU->GPU), logged only
+            if getattr(a, 'fell_back', False):
+                self.dev_note = '%s unavailable, using %s' % (DEVNAME['gpu'], DEVNAME['cpu'].lower())
+                EXTRA['device'] = 'CPU'
             if a.name.startswith('ct2') and ent['backend'] != 'ct2' and eff == ent['id']: eff = 'small.en'
             if eff != ent['id'] and dev_of(cat_entry(eff)) != dev_of(ent):
                 self.dev_note = '%s unavailable, using %s' % (DEVNAME[dev_of(ent)], DEVNAME[dev_of(cat_entry(eff))].lower())

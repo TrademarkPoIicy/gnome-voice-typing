@@ -70,6 +70,7 @@ import json, sys
 json.dump({"vulkan": sys.argv[2] == "ON", "commit": "fcdf11ce393741db1bf7a84c9d3b6d74c6684866"}, open(sys.argv[1], "w"))
 PY
 echo "GVT_PROGRESS:95:Checking the Transcribe engine…"
-python3 "$DATA/gpu/transcribe_backend.py" --probe >"$BUILD/transcribe-probe.log" 2>&1 || { cat "$BUILD/transcribe-probe.log" >&2; exit 7; }
+PYBIN="$DATA/venv/bin/python"; [ -x "$PYBIN" ] || PYBIN=python3
+"$PYBIN" "$DATA/gpu/transcribe_backend.py" --probe >"$BUILD/transcribe-probe.log" 2>&1 || { cat "$BUILD/transcribe-probe.log" >&2; exit 7; }
 echo "GVT_PROGRESS:100:Transcribe engine built"
 echo "build-transcribe: OK (vulkan=$VULKAN, $(find "$DATA/gpu/transcribe" -name '*.so' -o -name '*.so.*' | wc -l) libraries)"

@@ -2,6 +2,7 @@
 // and loaded in a helper process, so its ggml copy never shares the whisper.cpp process.
 #include "transcribe.h"
 #include <cstring>
+#include <strings.h>
 #include <string>
 
 extern "C" {
@@ -79,7 +80,7 @@ void * tc_load(const char * path, int use_gpu, int threads) {
         return nullptr;
     }
     const char * be = transcribe_model_backend(model);
-    if (use_gpu && (!be || std::strcmp(be, "vulkan") != 0)) {
+    if (use_gpu && (!be || strncasecmp(be, "vulkan", 6) != 0)) {   // ggml names the device "Vulkan0"
         set_err(be && be[0] ? "model did not stay on Vulkan" : "Vulkan backend did not bind");
         transcribe_model_free(model);
         return nullptr;

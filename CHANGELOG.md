@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.19
+
+- Add an optional transcribe.cpp engine (Vulkan and CPU) next to whisper.cpp / parakeet.cpp. It runs in its own process so the existing graphics-card engine is unchanged.
+- Speech models for testing: Cohere Transcribe 2 Nano Q8_0, Cohere Transcribe 2 Q5_K_M, Parakeet Ultra Q8_0, and Granite Speech 5.0 470M TurboCTC Q8_0. Each file can run on the graphics card or the processor.
+- Parakeet Ultra stays off the existing Parakeet backend: that backend loads the ggml-org v3 `.bin`, and Ultra is published as NeMo safetensors plus a transcribe.cpp GGUF.
+- QVAC TranscribePsy2-0.6B is not included. Its GGUF targets qvac-fabric-speech.cpp (`general.architecture` = `parakeet-ctc`), not transcribe.cpp.
+
 ## 0.1.11
 
 - Move appearance, formatting, vocabulary and shortcuts into the existing cog panel; remove the separate Personalization window.

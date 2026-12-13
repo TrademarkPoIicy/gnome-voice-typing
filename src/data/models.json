@@ -9,6 +9,46 @@
   "impact_detail": "~1.4 GB VRAM · uses the graphics card in short bursts while transcribing, idle otherwise · ~130 MB RAM"
  },
  {
+  "id": "cohere-transcribe-2-nano",
+  "backend": "tc",
+  "devices": ["gpu", "cpu"],
+  "name": "Cohere Transcribe 2 Nano (450M)",
+  "label": "Test · Q8_0 · 14 languages",
+  "speed": "Vulkan or CPU",
+  "impact": "Medium",
+  "impact_detail": "transcribe.cpp · Q8_0 GGUF · ~503 MB file · graphics card (Vulkan) or processor, same file"
+ },
+ {
+  "id": "cohere-transcribe-2",
+  "backend": "tc",
+  "devices": ["gpu", "cpu"],
+  "name": "Cohere Transcribe 2 Q5 (2B)",
+  "label": "Test · Q5_K_M · 14 languages",
+  "speed": "Vulkan or CPU",
+  "impact": "Heavy",
+  "impact_detail": "transcribe.cpp · Q5_K_M GGUF · ~1.5 GB file · graphics card (Vulkan) or processor, same file"
+ },
+ {
+  "id": "parakeet-ultra",
+  "backend": "tc",
+  "devices": ["gpu", "cpu"],
+  "name": "Parakeet Ultra Q8 (0.6B)",
+  "label": "Test · same architecture as Parakeet v3",
+  "speed": "Vulkan or CPU",
+  "impact": "Medium",
+  "impact_detail": "transcribe.cpp GGUF · ~706 MB file · not the Parakeet graphics-card engine · Vulkan or processor"
+ },
+ {
+  "id": "granite-speech-5-turboctc",
+  "backend": "tc",
+  "devices": ["gpu", "cpu"],
+  "name": "Granite Speech 5.0 TurboCTC (470M)",
+  "label": "Test · Q8_0 · CTC",
+  "speed": "Vulkan or CPU",
+  "impact": "Medium",
+  "impact_detail": "transcribe.cpp · Q8_0 GGUF · ~482 MB file · graphics card (Vulkan) or processor, same file"
+ },
+ {
   "id": "small.en-gpu",
   "backend": "vk",
   "name": "Whisper small.en (GPU)",

@@ -20,7 +20,11 @@ const BAR_W = 204, PANEL_W = 460, MARGIN = 8;   // compact bar
 const IDLE_BG = 'rgba(255,255,255,0.10)';   // neutral mic circle when idle / paused
 const CLOSE_RED = '#c42b1c', CLOSE_RED_DOWN = '#9d2216', CLOSE_GLOW = 'rgba(232,40,28,0.75)';
 
-const devOf = (e) => (e && e.device) || (e && e.backend === 'vk' ? 'gpu' : 'cpu');
+const devOf = (e) => {
+    if (e && Array.isArray(e.devices) && e.devices.length) return (e.device && e.devices.includes(e.device)) ? e.device : e.devices[0];
+    return (e && e.device) || (e && e.backend === 'vk' ? 'gpu' : 'cpu');
+};
+const runsOn = (e, dev) => (e && Array.isArray(e.devices) && e.devices.length) ? e.devices.includes(dev) : devOf(e) === dev;
 const DEV_LABEL = {gpu: 'Graphics card', cpu: 'Processor'};
 const PAGES = [['model', 'Speech model', 'audio-input-microphone-symbolic'], ['mic', 'Microphone & noise', 'audio-volume-high-symbolic'],
                ['typing', 'Typing & sounds', 'input-keyboard-symbolic'], ['appearance', 'Appearance', 'preferences-desktop-appearance-symbolic'],
@@ -300,8 +304,11 @@ export default class VoiceTypingOverlay extends Extension {
     }
     _syncSel() {
         const m = this._models; if (!m) return;
+        const cur = this._entries().find(e => e.id === m.current) || (m.models || []).find(e => e.id === m.current) || {device: m.settings.device};
+        let dev = devOf(cur);
+        if (cur && Array.isArray(cur.devices) && cur.devices.includes(m.settings.device)) dev = m.settings.device;
         this._sel = {model: m.current, pause: m.settings.auto_pause_seconds, mic: m.settings.mic || '', sounds: m.settings.sounds !== false, follow: m.settings.follow_field === true,
-                     dev: devOf(this._entries().find(e => e.id === m.current) || (m.models || []).find(e => e.id === m.current) || {device: m.settings.device})};
+                     dev};
         this._base = Object.assign({}, this._sel);
         this._prefDraft = clone(PREFS);
         for (const key of Object.keys(PREFS)) if (m.settings[key] !== undefined) this._prefDraft[key] = clone(m.settings[key]);
@@ -309,7 +316,9 @@ export default class VoiceTypingOverlay extends Extension {
     }
     _pickDevice(dev) {   // switching device pre-selects the equivalent model there, else the device's recommended default
         const m = this._models; if (!m || this._sel.dev === dev) return;
-        const inDev = this._entries().filter(e => e.state === 'installed' && devOf(e) === dev);
+        const cur = this._entries().find(e => e.id === this._sel.model);
+        if (cur && cur.state === 'installed' && runsOn(cur, dev)) { this._sel.dev = dev; this._sel.model = cur.id; this._buildPanel(); return; }   // one file runs on both
+        const inDev = this._entries().filter(e => e.state === 'installed' && runsOn(e, dev));
         if (!inDev.length) { this._sel.dev = dev; this._buildPanel(); return; }     // nothing installed for that device yet: just show its list (Download buttons)
         let id = (m.equiv || {})[this._sel.model];
         if (!id || !inDev.find(e => e.id === id)) { const d = (m.defaults || {})[dev]; id = inDev.find(e => e.id === d) ? d : inDev[0].id; }
@@ -554,7 +563,7 @@ export default class VoiceTypingOverlay extends Extension {
             if (this._bar) { this._catSig = ''; this._refreshCat(); }
         });
     }
-    _dirty() { const a = this._sel, b = this._base; return a.model !== b.model || a.pause !== b.pause || a.mic !== b.mic || a.sounds !== b.sounds || a.follow !== b.follow || JSON.stringify(this._prefDraft) !== JSON.stringify(this._basePrefs); }
+    _dirty() { const a = this._sel, b = this._base; return a.model !== b.model || a.dev !== b.dev || a.pause !== b.pause || a.mic !== b.mic || a.sounds !== b.sounds || a.follow !== b.follow || JSON.stringify(this._prefDraft) !== JSON.stringify(this._basePrefs); }
 
     // ---------- position (drag) ----------
     // The dragged position lives only in this._dragPos for the current open session (cleared by _hide); nothing is saved or reloaded.
@@ -1012,7 +1021,7 @@ export default class VoiceTypingOverlay extends Extension {
         } else if (st === 'unverified') {
             box.add_child(note('Checking the files already on disk…'));
         } else if (st === 'setup') {
-            box.add_child(note(e.setup === 'engine' ? 'The files are here; the graphics-card engine still has to be built.' : 'The files are here; the faster-whisper add-on still has to be installed.'));
+            box.add_child(note(e.setup === 'engine' ? 'The files are here; the graphics-card engine still has to be built.' : e.setup === 'transcribe' ? 'The files are here. Open Setup & uninstall and install Transcribe engine (Vulkan and processor).' : 'The files are here; the faster-whisper add-on still has to be installed.'));
             const l = line(); l.add_child(this._pill('Set up', 'primary', () => { this._page = 'setup'; this._buildPanel(); this._refreshDeps(); })); box.add_child(l);
         } else {   // missing
             const l = line(); l.add_child(this._pill('Download · ' + (e.size_h || this._mb(e.size || 0)), 'primary', () => this._doDownload(e.id)));
@@ -1073,7 +1082,7 @@ export default class VoiceTypingOverlay extends Extension {
         P.add_child(sect('Run on', true)); this._devActors = {};
         const seg = new St.BoxLayout({x_expand: true, style: 'padding: 3px; spacing: 3px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06); background-color: rgba(255,255,255,0.06);'});
         for (const dev of ['gpu', 'cpu']) {
-            const on = this._sel.dev === dev, avail = this._entries().some(e => devOf(e) === dev);
+            const on = this._sel.dev === dev, avail = this._entries().some(e => runsOn(e, dev));
             const b = new St.Bin({x_expand: true, child: lbl(DEV_LABEL[dev], 10.5, on ? '#000' : '#fff', on ? 'bold' : null)});
             b.child.x_align = Clutter.ActorAlign.CENTER;
             this._interactive(b, (a, st) => {
@@ -1096,7 +1105,7 @@ export default class VoiceTypingOverlay extends Extension {
         scroll.add_child(list);
         this._rowActors = {};
         const seen = new Set();
-        for (const e of this._entries().filter(x => devOf(x) === this._sel.dev && !seen.has(x.id) && seen.add(x.id))) {
+        for (const e of this._entries().filter(x => runsOn(x, this._sel.dev) && !seen.has(x.id) && seen.add(x.id))) {
             const inst = e.state === 'installed'; const on = inst && this._sel.model === e.id;
             const row = new St.BoxLayout({x_expand: true});
             const radio = new St.Bin({width: 18, height: 18, y_align: Clutter.ActorAlign.START, opacity: inst ? 255 : 90,
@@ -1646,7 +1655,10 @@ export default class VoiceTypingOverlay extends Extension {
         if (this._opacityInvalid || this._isLoading() || this._saveState !== 'idle' || !this._dirty()) return;
         this._endEditing();
         const m = this._models, payload = {};
-        if (this._sel.model !== m.current) { payload.model = this._sel.model; payload.device = devOf(this._entries().find(x => x.id === payload.model)); }
+        if (this._sel.model !== m.current || this._sel.dev !== this._base.dev) {
+            payload.device = this._sel.dev;
+            if (this._sel.model !== m.current) payload.model = this._sel.model;
+        }
         if (this._sel.pause !== m.settings.auto_pause_seconds) payload.auto_pause_seconds = this._sel.pause;
         if (this._sel.mic !== (m.settings.mic || '')) payload.mic = this._sel.mic;
         if (this._sel.sounds !== (m.settings.sounds !== false)) payload.sounds = this._sel.sounds;

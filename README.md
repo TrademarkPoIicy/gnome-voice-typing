@@ -24,7 +24,7 @@ the text box you are typing in.
   (if one fails to load, the other is used automatically), pause after silence (10 s / 30 s / 1 min / 2 min / never), microphone,
   sounds on/off, noise suppression, background noise Auto / Manual with Calibrate, sensitivity and a live noise-level meter, and
   **Uninstall Voice Typing** (removes everything, one password prompt for the udev rule).
-- Many models: Parakeet v3 (GPU) and v2 (CPU), Whisper (tiny to large-v3-turbo, GPU and CPU), Moonshine. **One-click installs:** the
+- Many models: Parakeet v3 (GPU) and v2 (CPU), Whisper (tiny to large-v3-turbo, GPU and CPU), Moonshine, plus optional late-2026 models on a separate **transcribe.cpp** engine (Cohere Transcribe 2 Nano and Transcribe 2, Parakeet Ultra, Granite Speech 5.0 TurboCTC). Each of those uses one GGUF on Vulkan or the processor. **One-click installs:** the
   installer downloads no models; the first time you open the bar it shows **Install model** next to the mic. Every model is always listed in the settings panel, and **Download** (with its size)
   fetches, checksum-verifies and installs it, with a progress bar and Cancel. Installed models show **Uninstall** (not available for
   the model in use).
@@ -157,6 +157,30 @@ custom shortcut list, the enabled-extensions list), removes the extension, autos
 your settings, and removes the udev rule (asks before using sudo). Options: `--keep-models`, `--keep-config`, `--yes`. Distro packages
 are left alone. Log out and in afterwards so GNOME Shell forgets the extension.
 
+## Newer models (transcribe.cpp)
+
+Cohere Transcribe 2, Parakeet Ultra and Granite Speech 5.0 TurboCTC are optional test models. They use [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) (pinned commit `fcdf11ce`, the 0.6.0 release that added Cohere Transcribe 2), not the existing whisper.cpp / parakeet.cpp engine. The helper process keeps the two ggml copies apart, so Parakeet v3, Whisper and Moonshine keep working.
+
+Parakeet Ultra is the same Parakeet-TDT 0.6B v3 architecture, post-trained by Moondream. The published weights are NeMo safetensors, and the file this app downloads is the transcribe.cpp GGUF. The existing Parakeet graphics-card engine only loads the ggml-org `.bin` for v3, so Ultra is not added there.
+
+Each new model is one Q8_0 or Q5_K_M GGUF. It is listed under both **Graphics card** and **Processor**. Pick the row, press Save, and the same file loads on Vulkan or on the processor. Download and checksum behavior is the same as the other models (`voice-typing-models install ID`).
+
+The engine is a separate Setup item, **Transcribe engine**. It is not built by Install all and it does not replace the graphics-card engine.
+
+On Fedora, the Vulkan build uses the same packages as the graphics-card engine (Intel Arc 130V/140V through Mesa ANV, AMD Radeon through RADV):
+
+```sh
+sudo dnf install git cmake gcc-c++ make ninja-build glslc vulkan-headers vulkan-loader-devel spirv-headers-devel vulkan-tools mesa-vulkan-drivers
+voice-typing-models deps install engine-transcribe
+voice-typing-models install cohere-transcribe-2-nano parakeet-ultra granite-speech-5-turboctc
+# optional, about 1.5 GB:
+voice-typing-models install cohere-transcribe-2
+```
+
+Then open Settings > Speech model, choose Graphics card or Processor, select the model and press Save. Without `glslc` and the Vulkan headers the engine still builds for the processor; install those packages and press **Transcribe engine (enable Vulkan)** to rebuild. Logs are in `~/.cache/gnome-voice-typing/build/transcribe-build.log`.
+
+**Left out:** Tether QVAC TranscribePsy2-0.6B. Its GGUF (`general.architecture` = `parakeet-ctc`) is built for [qvac-fabric-speech.cpp](https://github.com/tetherto/qvac-fabric-speech.cpp), not for transcribe.cpp's `parakeet` GGUF. Loading it here would be a second, unverified engine.
+
 ## Troubleshooting
 
 - **Nothing happens when I press the shortcut.** Check the shortcut exists: *Settings > Keyboard > Custom Shortcuts > "Voice typing"*.
@@ -180,7 +204,7 @@ are left alone. Log out and in afterwards so GNOME Shell forgets the extension.
 
 Everything happens on your computer. There is no telemetry, no analytics, no account and no cloud service, and nothing is sent anywhere
 while you dictate. Audio is processed in memory and never written to disk; speech and typed text are logged only when Developer tools → Enable developer logging is turned on (off by default). The network is used only
-by `install.sh` and `voice-typing-models`: distro package servers, PyPI, GitHub (whisper.cpp source; model archives) and Hugging Face (models),
+by `install.sh` and `voice-typing-models`: distro package servers, PyPI, GitHub (whisper.cpp and transcribe.cpp source; model archives) and Hugging Face (models),
 all over HTTPS, with SHA-256 / commit-id verification. The program itself does not contact any server.
 
 ## Limitations
@@ -197,8 +221,11 @@ all over HTTPS, with SHA-256 / commit-id verification. The program itself does n
 gnome-voice-typing is MIT licensed (see `LICENSE`), copyright (c) 2026 Jesse Fisher. It uses, downloads or builds:
 
 - **NVIDIA Parakeet-TDT 0.6B v3 / v2** - CC BY 4.0, © NVIDIA. <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>. *Attribution required if you redistribute it.*
+- **Parakeet Ultra** - CC BY 4.0, © Moondream, a post-trained Parakeet-TDT 0.6B v3. <https://huggingface.co/moondream/parakeet-ultra>. *Attribution required if you redistribute it.*
+- **Cohere Transcribe 2 and Transcribe 2 Nano** - Apache-2.0, © Cohere. <https://huggingface.co/CohereLabs/cohere-transcribe-2.0>.
+- **IBM Granite Speech 5.0 470M TurboCTC** - Apache-2.0, © IBM. <https://huggingface.co/ibm-granite/granite-speech-5.0-470m-turboctc>.
 - **OpenAI Whisper** (MIT), **Distil-Whisper** (MIT), **Moonshine** by Useful Sensors (MIT).
-- **whisper.cpp / ggml / parakeet.cpp** (MIT), **sherpa-onnx** (Apache-2.0), **faster-whisper / CTranslate2** (MIT), **NumPy** (BSD-3).
+- **whisper.cpp / ggml / parakeet.cpp** (MIT), **transcribe.cpp** (MIT), **sherpa-onnx** (Apache-2.0), **faster-whisper / CTranslate2** (MIT), **NumPy** (BSD-3).
 - **ydotool** (AGPL-3.0) and **wl-clipboard** (GPL-3.0) are used as separate programs from your distribution.
 
 Full details and links: [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md). The start/stop chimes are original (`src/sounds/make_chimes.py`).
